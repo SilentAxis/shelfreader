@@ -1,0 +1,17 @@
+{
+  "platform": "Windows-10-10.0.26300-SP0",
+  "cpu": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+  "logical_cpus": 32,
+  "engine": "kokoro",
+  "providers": [
+    "CPUExecutionProvider"
+  ],
+  "threads": "4",
+  "voice": "bf_emma",
+  "passages": 3,
+  "audio_seconds": 24.898,
+  "generation_seconds": 5.273,
+  "real_time_factor": 0.2118,
+  "times_faster_than_realtime": 4.72,
+  "model_load_excluded": true
+}

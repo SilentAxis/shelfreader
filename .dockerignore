@@ -1,0 +1,15 @@
+target
+.cargo-home
+.python
+.venv
+cache
+data
+models
+shots
+checks
+settings.json
+.env
+tools
+**/__pycache__
+vendor
+.cargo

@@ -1,0 +1,14 @@
+services:
+  speech:
+    build:
+      context: ./speech
+      dockerfile: Dockerfile.gpu
+    environment:
+      ONNX_PROVIDER: auto
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
