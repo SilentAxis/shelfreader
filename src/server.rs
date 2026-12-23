@@ -373,18 +373,65 @@ async fn clip(
         .await?
     )))
 }
-async fn audio(State(s): State<AppState>, Path(key): Path<String>) -> Api<Response> {
+/// Parses a single `Range: bytes=…` value against a file of `len` bytes.
+/// `None` means the header should be ignored; `Some(Err(()))` means not satisfiable.
+fn byte_range(value: &str, len: u64) -> Option<std::result::Result<(u64, u64), ()>> {
+    let spec = value.trim().strip_prefix("bytes=")?;
+    if spec.contains(',') {
+        return None; // several ranges: just send the whole file
+    }
+    let (from, to) = spec.split_once('-')?;
+    let (start, end) = if from.is_empty() {
+        let n: u64 = to.parse().ok()?;
+        if n == 0 {
+            return Some(Err(()));
+        }
+        (len.saturating_sub(n), len.saturating_sub(1))
+    } else {
+        let start: u64 = from.parse().ok()?;
+        let end = if to.is_empty() { len.saturating_sub(1) } else { to.parse::<u64>().ok()?.min(len.saturating_sub(1)) };
+        (start, end)
+    };
+    if len == 0 || start >= len || start > end {
+        return Some(Err(()));
+    }
+    Some(Ok((start, end)))
+}
+// Phones (iPhone Safari above all) refuse to play audio from a server that cannot answer
+// byte-range requests, so this answers `Range` with 206 and advertises `Accept-Ranges`.
+async fn audio(
+    State(s): State<AppState>,
+    Path(key): Path<String>,
+    headers: HeaderMap,
+) -> Api<Response> {
     if key.len() != 64 || !key.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err(anyhow::anyhow!("Invalid audio key").into());
     }
-    Ok((
-        [
-            (header::CONTENT_TYPE, "audio/wav"),
-            (header::CACHE_CONTROL, "private, max-age=86400"),
-        ],
-        tokio::fs::read(s.config.cache.join(format!("{key}.wav"))).await?,
-    )
-        .into_response())
+    let bytes = tokio::fs::read(s.config.cache.join(format!("{key}.wav"))).await?;
+    let len = bytes.len() as u64;
+    let common = |r: axum::http::response::Builder| {
+        r.header(header::CONTENT_TYPE, "audio/wav")
+            .header(header::CACHE_CONTROL, "private, max-age=86400")
+            .header(header::ACCEPT_RANGES, "bytes")
+    };
+    let range = headers
+        .get(header::RANGE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| byte_range(v, len));
+    let response = match range {
+        Some(Ok((start, end))) => common(Response::builder().status(StatusCode::PARTIAL_CONTENT))
+            .header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{len}"))
+            .header(header::CONTENT_LENGTH, end - start + 1)
+            .body(axum::body::Body::from(bytes[start as usize..=end as usize].to_vec())),
+        Some(Err(())) => Response::builder()
+            .status(StatusCode::RANGE_NOT_SATISFIABLE)
+            .header(header::CONTENT_RANGE, format!("bytes */{len}"))
+            .body(axum::body::Body::empty()),
+        None => common(Response::builder().status(StatusCode::OK))
+            .header(header::CONTENT_LENGTH, len)
+            .body(axum::body::Body::from(bytes)),
+    };
+    Ok(response.map_err(anyhow::Error::from)?)
 }
 #[derive(Deserialize)]
 struct Preview {

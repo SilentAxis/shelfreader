@@ -6,7 +6,7 @@ const source=fs.readFileSync('web/app.js','utf8');
 const functions=source.slice(source.indexOf('function progressKey('),source.indexOf('async function toggle('));
 function setup(api){
  const S={book:{id:1},books:[],progress:{sentence:2,offset:1.5,voice:'bf_emma',speed:1.5,footnotes:false},lastSaved:null,saveQueue:Promise.resolve()};
- const ctx={S,api,audio:{getAttribute:()=>null},toast:()=>{},Date,JSON,Promise};vm.createContext(ctx);vm.runInContext(functions,ctx);return ctx;
+ const ctx={S,api,hasClip:()=>false,audio:{getAttribute:()=>null},toast:()=>{},Date,JSON,Promise};vm.createContext(ctx);vm.runInContext(functions,ctx);return ctx;
 }
 test('an unchanged paused client does not overwrite another device',async()=>{
  let calls=0;const c=setup(async()=>{calls++});c.S.lastSaved=c.progressKey(1,c.S.progress);await c.save();assert.equal(calls,0);

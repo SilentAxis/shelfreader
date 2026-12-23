@@ -364,3 +364,60 @@ async fn password_auth_and_cross_device_progress() {
             > 0
     );
 }
+
+#[tokio::test]
+async fn audio_supports_byte_ranges_for_phones() {
+    use argon2::{password_hash::SaltString, Argon2, PasswordHasher};
+    let (c, s, _) = fixture();
+    let key = "ab".repeat(32);
+    let data: Vec<u8> = (0..=255u8).cycle().take(1000).collect();
+    std::fs::create_dir_all(&c.cache).unwrap();
+    std::fs::write(c.cache.join(format!("{key}.wav")), &data).unwrap();
+    let hash = Argon2::default()
+        .hash_password(b"a-strong-test-password", &SaltString::generate(&mut rand::rngs::OsRng))
+        .unwrap()
+        .to_string();
+    let router = server::router(server::AppState {
+        config: c.clone(),
+        store: s.clone(),
+        narrator: Narrator::new(c, s),
+        password_hash: hash,
+        login_attempts: Default::default(),
+    });
+    let login = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/login")
+                .method("POST")
+                .header("content-type", "application/json")
+                .body(Body::from(json!({"password":"a-strong-test-password"}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let cookie = login.headers()["set-cookie"].to_str().unwrap().split(';').next().unwrap().to_string();
+    let get = |range: Option<&str>| {
+        let mut r = Request::builder().uri(format!("/api/audio/{key}")).header("cookie", &cookie);
+        if let Some(v) = range {
+            r = r.header("range", v);
+        }
+        router.clone().oneshot(r.body(Body::empty()).unwrap())
+    };
+    let whole = get(None).await.unwrap();
+    assert_eq!(whole.status(), StatusCode::OK);
+    assert_eq!(whole.headers()["accept-ranges"], "bytes");
+    assert_eq!(whole.headers()["content-length"], "1000");
+    // Safari first probes with "bytes=0-1".
+    let probe = get(Some("bytes=0-1")).await.unwrap();
+    assert_eq!(probe.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(probe.headers()["content-range"], "bytes 0-1/1000");
+    let body = axum::body::to_bytes(probe.into_body(), usize::MAX).await.unwrap();
+    assert_eq!(&body[..], &data[0..2]);
+    let tail = get(Some("bytes=990-")).await.unwrap();
+    assert_eq!(tail.headers()["content-range"], "bytes 990-999/1000");
+    let last = get(Some("bytes=-4")).await.unwrap();
+    assert_eq!(last.headers()["content-range"], "bytes 996-999/1000");
+    let beyond = get(Some("bytes=5000-")).await.unwrap();
+    assert_eq!(beyond.status(), StatusCode::RANGE_NOT_SATISFIABLE);
+}
