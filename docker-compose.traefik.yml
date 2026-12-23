@@ -1,0 +1,34 @@
+# Optional: publish Shelf Reader through an existing Traefik reverse proxy with HTTPS.
+# In .env set:  SHELF_DOMAIN=shelfreader.example.com
+#               COOKIE_SECURE=true
+#               COMPOSE_FILE=docker-compose.yml:docker-compose.traefik.yml
+# Then run:     docker compose up -d
+# Assumes Traefik shares the external Docker network "ext_net" and has a certificate
+# resolver named "le" plus a "redirect-to-https" middleware. Rename them here if yours differ.
+services:
+  shelf-reader:
+    networks:
+      - default   # keeps the link to the speech service
+      - ext_net   # lets Traefik reach the app
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=ext_net
+
+      # HTTPS
+      - traefik.http.routers.shelfreader.rule=Host(`${SHELF_DOMAIN:?Set SHELF_DOMAIN in .env}`)
+      - traefik.http.routers.shelfreader.entrypoints=websecure
+      - traefik.http.routers.shelfreader.tls=true
+      - traefik.http.routers.shelfreader.tls.certresolver=le
+      - traefik.http.routers.shelfreader.service=shelfreader
+      - traefik.http.services.shelfreader.loadbalancer.server.port=8090
+
+      # HTTP -> HTTPS
+      - traefik.http.routers.shelfreader-web.rule=Host(`${SHELF_DOMAIN}`)
+      - traefik.http.routers.shelfreader-web.entrypoints=web
+      - traefik.http.routers.shelfreader-web.middlewares=redirect-to-https@docker
+      - traefik.http.routers.shelfreader-web.service=shelfreader
+
+networks:
+  ext_net:
+    external: true
+    name: ext_net
