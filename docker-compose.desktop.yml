@@ -15,6 +15,6 @@ services:
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     read_only: true
-    tmpfs: [/tmp]
+    tmpfs: ["/tmp:exec,mode=1777,size=512m"]  # exec is required: the phonemizer loads a library from /tmp
 volumes:
   voice-models:
