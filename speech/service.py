@@ -5,7 +5,7 @@ import soundfile as sf
 import onnxruntime as ort
 from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel, Field
-from normalize import normalize
+from normalize import normalize, speakable
 
 MODELS=pathlib.Path(os.getenv('MODELS','/models'))
 ENGINE=os.getenv('TTS_ENGINE','kokoro').lower()
@@ -72,7 +72,12 @@ def initialize():
 def synthesize(text,voice,pause_ms=150):
     initialize()
     if voice not in [v['id'] for v in voices]:raise ValueError('Voice is not installed. Refresh the voice list.')
-    spoken=normalize(text)
+    spoken=speakable(text)
+    if not spoken:
+        # Nothing to say (a rule line, a lone symbol): keep the sentence in order as a pause.
+        silence=np.zeros(round(24000*max(pause_ms,300)/1000),dtype=np.float32)
+        out=io.BytesIO();sf.write(out,silence,24000,format='WAV',subtype='PCM_16');return out.getvalue()
+    spoken=normalize(spoken)
     with lock:
         if ENGINE=='kokoro':
             samples,rate=engine.create(spoken,voice=voice,speed=1.0,lang='en-gb' if voice.startswith('b') else 'en-us')

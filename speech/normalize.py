@@ -40,6 +40,13 @@ def roman(s):
         v=values[c];total+=-v if v<prev else v;prev=max(v,prev)
     return total
 
+def speakable(text):
+    """Text to hand to the voice. Decorative rules such as '=====' or '-----' are
+    layout, not words; a sentence with nothing left to say becomes ''."""
+    text=re.sub(r'[=\-_*~#<>|+]{3,}',' ',text)
+    text=re.sub(r'\s+',' ',text).strip()
+    return text if any(c.isalnum() for c in text) else ''
+
 def normalize(text):
     text=text.replace('\u00a0',' ')
     def iso(m):

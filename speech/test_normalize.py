@@ -1,7 +1,12 @@
 import unittest
-from normalize import normalize
+from normalize import normalize, speakable
 
 class NormalizationTests(unittest.TestCase):
+    def test_decorative_rules_are_not_spoken(self):
+        self.assertEqual(speakable('-'*72),'')
+        self.assertEqual(speakable('Dick Francis ============'),'Dick Francis')
+        self.assertEqual(speakable('Contents -------- CHAPTER ONE'),'Contents CHAPTER ONE')
+        self.assertEqual(speakable('Wait... what?'),'Wait... what?')
     def test_currency(self):
         self.assertEqual(normalize('Pay $12.50, £1.01 or €20.'),'Pay twelve dollars and fifty cents, one pound and one penny or twenty euros.')
     def test_dates(self):
